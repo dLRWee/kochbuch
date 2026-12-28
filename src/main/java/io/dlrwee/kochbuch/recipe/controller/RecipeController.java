@@ -4,6 +4,7 @@ import io.dlrwee.kochbuch.recipe.dto.CreateRecipeRequest;
 import io.dlrwee.kochbuch.recipe.dto.RecipeResponse;
 import io.dlrwee.kochbuch.recipe.dto.UpdateRecipeRequest;
 import io.dlrwee.kochbuch.recipe.service.RecipeService;
+import io.dlrwee.kochbuch.recipetag.dto.RecipeTagResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -13,6 +14,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -52,5 +54,22 @@ public class RecipeController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteRecipe(@PathVariable UUID id) {
         service.deleteRecipe(id);
+    }
+
+    @GetMapping(path = "/{recipeId}/tags")
+    public List<RecipeTagResponse> getAllTagsOfRecipe(@PathVariable UUID recipeId) {
+        return service.getAllTagsOfRecipe(recipeId);
+    }
+
+    @PostMapping(path = "/{recipeId}/tags/{tagId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void addTagToRecipe(@PathVariable UUID recipeId, @PathVariable UUID tagId) {
+        service.addTagToRecipe(recipeId, tagId);
+    }
+
+    @DeleteMapping(path = "/{recipeId}/tags/{tagId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeTagFromRecipe(@PathVariable UUID recipeId, @PathVariable UUID tagId) {
+        service.removeTagFromRecipe(recipeId, tagId);
     }
 }

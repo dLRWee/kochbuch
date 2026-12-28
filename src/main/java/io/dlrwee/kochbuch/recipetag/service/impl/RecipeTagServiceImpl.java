@@ -5,6 +5,7 @@ import io.dlrwee.kochbuch.recipetag.dto.RecipeTagResponse;
 import io.dlrwee.kochbuch.recipetag.dto.UpdateRecipeTagRequest;
 import io.dlrwee.kochbuch.recipetag.entity.RecipeTag;
 import io.dlrwee.kochbuch.recipetag.exception.RecipeTagAlreadyExistsException;
+import io.dlrwee.kochbuch.recipetag.exception.RecipeTagInUseException;
 import io.dlrwee.kochbuch.recipetag.exception.RecipeTagNotFoundException;
 import io.dlrwee.kochbuch.recipetag.mapper.RecipeTagMapper;
 import io.dlrwee.kochbuch.recipetag.repository.RecipeTagRepository;
@@ -67,10 +68,12 @@ public class RecipeTagServiceImpl implements RecipeTagService {
     @Override
     @Transactional
     public void deleteRecipeTag(UUID id) {
-        if (!repository.existsById(id)) {
-            throw new RecipeTagNotFoundException(id);
+        RecipeTag recipeTag = repository.findById(id).orElseThrow(() -> new RecipeTagNotFoundException(id));
+
+        if (!recipeTag.getRecipes().isEmpty()) {
+            throw new RecipeTagInUseException(id);
         }
 
-        repository.deleteById(id);
+        repository.delete(recipeTag);
     }
 }

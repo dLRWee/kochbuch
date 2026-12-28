@@ -1,5 +1,6 @@
 package io.dlrwee.kochbuch.recipe.entity;
 
+import io.dlrwee.kochbuch.recipetag.entity.RecipeTag;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
@@ -9,6 +10,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -31,6 +34,18 @@ public class Recipe {
     @Column(nullable = false, length = TITLE_MAX_LENGTH)
     private String title;
 
+    @ManyToMany
+    @JoinTable(
+            name = "recipe_recipe_tags",
+            joinColumns = @JoinColumn(name = "recipe_id", nullable = false),
+            inverseJoinColumns = @JoinColumn(name = "recipe_tag_id", nullable = false),
+            uniqueConstraints = @UniqueConstraint(
+                    name = "uk_recipe_recipe_tags_recipe_recipe_tag",
+                    columnNames = {"recipe_id", "recipe_tag_id"}
+            )
+    )
+    private Set<RecipeTag> tags = new HashSet<>();
+
     @UpdateTimestamp
     @Column(nullable = false)
     private Instant updatedAt;
@@ -45,5 +60,15 @@ public class Recipe {
 
     public void rename(String title) {
         this.title = title;
+    }
+
+    public void addTag(RecipeTag tag) {
+        tags.add(tag);
+        tag.getRecipes().add(this);
+    }
+
+    public void removeTag(RecipeTag tag) {
+        tags.remove(tag);
+        tag.getRecipes().remove(this);
     }
 }
