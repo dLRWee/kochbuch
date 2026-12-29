@@ -11,6 +11,7 @@ import io.dlrwee.kochbuch.ingredient.mapper.IngredientMapper;
 import io.dlrwee.kochbuch.ingredient.repository.IngredientRepository;
 import io.dlrwee.kochbuch.ingredient.service.IngredientService;
 import io.dlrwee.kochbuch.recipeingredient.repository.RecipeIngredientRepository;
+import io.dlrwee.kochbuch.security.CurrentUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -27,15 +28,17 @@ public class IngredientServiceImpl implements IngredientService {
     private final IngredientMapper mapper;
 
     private final RecipeIngredientRepository recipeIngredientRepository;
+    private final CurrentUserService currentUserService;
 
     @Override
     @Transactional
     public IngredientResponse createIngredient(CreateIngredientRequest request) {
-        if (repository.existsByTitle(request.title())) {
+        UUID ownerId = currentUserService.getCurrentUserId();
+        if (repository.existsByTitleAndOwnerId(request.title(), ownerId)) {
             throw new IngredientAlreadyExistsException(request.title());
         }
 
-        Ingredient created = mapper.toEntity(request);
+        Ingredient created = mapper.toEntity(request, currentUserService.getCurrentUserReference());
         Ingredient saved = repository.saveAndFlush(created);
         return mapper.toResponse(saved);
     }
@@ -43,13 +46,15 @@ public class IngredientServiceImpl implements IngredientService {
     @Override
     @Transactional(readOnly = true)
     public Page<IngredientResponse> getAllIngredients(Pageable pageable) {
-        return repository.findAll(pageable).map(mapper::toResponse);
+        UUID ownerId = currentUserService.getCurrentUserId();
+        return repository.findAllByOwnerId(ownerId, pageable).map(mapper::toResponse);
     }
 
     @Override
     @Transactional(readOnly = true)
     public IngredientResponse getIngredient(UUID id) {
-        return repository.findById(id)
+        UUID ownerId = currentUserService.getCurrentUserId();
+        return repository.findByIdAndOwnerId(id, ownerId)
                 .map(mapper::toResponse)
                 .orElseThrow(() -> new IngredientNotFoundException(id));
     }
@@ -57,9 +62,11 @@ public class IngredientServiceImpl implements IngredientService {
     @Override
     @Transactional
     public IngredientResponse updateIngredient(UUID id, UpdateIngredientRequest request) {
-        Ingredient ingredient = repository.findById(id).orElseThrow(() -> new IngredientNotFoundException(id));
+        UUID ownerId = currentUserService.getCurrentUserId();
+        Ingredient ingredient = repository.findByIdAndOwnerId(id, ownerId)
+                .orElseThrow(() -> new IngredientNotFoundException(id));
 
-        if (repository.existsByTitleAndIdNot(request.title(), id)) {
+        if (repository.existsByTitleAndOwnerIdAndIdNot(request.title(), ownerId, id)) {
             throw new IngredientAlreadyExistsException(request.title());
         }
 
@@ -71,14 +78,14 @@ public class IngredientServiceImpl implements IngredientService {
     @Override
     @Transactional
     public void deleteIngredient(UUID id) {
-        if (!repository.existsById(id)) {
-            throw new IngredientNotFoundException(id);
-        }
+        UUID ownerId = currentUserService.getCurrentUserId();
+        Ingredient ingredient = repository.findByIdAndOwnerId(id, ownerId)
+                .orElseThrow(() -> new IngredientNotFoundException(id));
 
         if (recipeIngredientRepository.existsByIngredientId(id)) {
             throw new IngredientInUseException(id);
         }
 
-        repository.deleteById(id);
+        repository.delete(ingredient);
     }
 }
