@@ -14,4 +14,5 @@ public interface RecipeStepRepository extends JpaRepository<RecipeStep, UUID> {
     Optional<RecipeStep> findByRecipeIdAndId(UUID recipeId, UUID id);
     Optional<RecipeStep> findTopByRecipeIdOrderByOrderNumberDesc(UUID recipeId);
     boolean existsByRecipeIdAndOrderNumberAndIdNot(UUID recipeId, Integer orderNumber, UUID id);
+    void deleteByRecipeId(UUID recipeId);
 }

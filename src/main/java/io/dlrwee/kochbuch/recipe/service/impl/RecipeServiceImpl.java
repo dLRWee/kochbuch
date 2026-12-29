@@ -11,6 +11,7 @@ import io.dlrwee.kochbuch.recipe.mapper.RecipeMapper;
 import io.dlrwee.kochbuch.recipe.repository.RecipeRepository;
 import io.dlrwee.kochbuch.recipe.service.RecipeService;
 import io.dlrwee.kochbuch.recipeingredient.repository.RecipeIngredientRepository;
+import io.dlrwee.kochbuch.recipestep.repository.RecipeStepRepository;
 import io.dlrwee.kochbuch.recipetag.dto.RecipeTagResponse;
 import io.dlrwee.kochbuch.recipetag.entity.RecipeTag;
 import io.dlrwee.kochbuch.recipetag.exception.RecipeTagNotFoundException;
@@ -40,6 +41,7 @@ public class RecipeServiceImpl implements RecipeService {
     private final RecipeTagMapper tagMapper;
 
     private final RecipeIngredientRepository recipeIngredientRepository;
+    private final RecipeStepRepository recipeStepRepository;
 
     @Override
     @Transactional
@@ -89,6 +91,7 @@ public class RecipeServiceImpl implements RecipeService {
         }
 
         recipeIngredientRepository.deleteByRecipeId(id);
+        recipeStepRepository.deleteByRecipeId(id);
 
         repository.deleteById(id);
     }
