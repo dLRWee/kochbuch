@@ -1,5 +1,5 @@
 import { api, ApiError } from './api.js';
-import { t, tn, getLang, setLang, formatDate, formatNumber, unitLabel } from './i18n.js';
+import { t, tn, formatDate, formatNumber, unitLabel } from './i18n.js';
 import {
     h,
     icon,
@@ -26,7 +26,7 @@ const THEME_STORAGE = 'kochbuch.theme';
 const UNIT_STORAGE = 'kochbuch.lastUnit';
 
 /* -------------------------------------------------------------------------- */
-/* Theme & language                                                           */
+/* Theme                                                                      */
 /* -------------------------------------------------------------------------- */
 
 function currentTheme() {
@@ -50,55 +50,29 @@ function toggleTheme() {
 }
 
 function updateThemeControls() {
-    const theme = currentTheme();
+    const dark = currentTheme() === 'dark';
     document.querySelectorAll('[data-action="toggle-theme"]').forEach((button) => {
-        button.replaceChildren(
-            icon(theme === 'dark' ? 'moon' : 'sun', 17),
-            ...(button.dataset.label === '1' ? [h('span', { class: 'theme-btn__text' }, t(theme === 'dark' ? 'theme.dark' : 'theme.light'))] : [])
-        );
+        button.setAttribute('aria-checked', String(dark));
         button.title = t('theme.toggle');
         button.setAttribute('aria-label', t('theme.toggle'));
+        const thumb = button.querySelector('.theme-switch__thumb');
+        if (thumb) thumb.replaceChildren(icon(dark ? 'moon' : 'sun', 14));
     });
 }
 
-function buildThemeButton({ withLabel = false, className = '' } = {}) {
+function buildThemeSwitch(className = '') {
     return h('button', {
         type: 'button',
-        class: `icon-btn theme-btn ${className}`.trim(),
-        dataset: { action: 'toggle-theme', label: withLabel ? '1' : '0' },
+        class: `theme-switch ${className}`.trim(),
+        role: 'switch',
+        'aria-checked': String(currentTheme() === 'dark'),
+        dataset: { action: 'toggle-theme' },
         onclick: toggleTheme
-    });
-}
-
-function buildLangSwitch(className = '') {
-    const wrap = h('div', {
-        class: `lang-switch ${className}`.trim(),
-        role: 'group',
-        'aria-label': t('lang.switch')
-    });
-    for (const code of ['ru', 'en']) {
-        wrap.append(h('button', {
-            type: 'button',
-            class: `lang-switch__btn${getLang() === code ? ' is-active' : ''}`,
-            'aria-pressed': String(getLang() === code),
-            title: t(`lang.${code}`),
-            onclick: () => changeLanguage(code)
-        }, code.toUpperCase()));
-    }
-    return wrap;
-}
-
-function changeLanguage(code) {
-    if (code === getLang()) return;
-    const typedUsername = document.getElementById('auth-username')?.value || '';
-    setLang(code);
-    closeModal();
-    if (state.user) {
-        renderShell();
-        route();
-    } else {
-        showAuth(state.authMode, { username: typedUsername });
-    }
+    },
+        h('span', { class: 'theme-switch__icon theme-switch__icon--sun' }, icon('sun', 14)),
+        h('span', { class: 'theme-switch__icon theme-switch__icon--moon' }, icon('moon', 14)),
+        h('span', { class: 'theme-switch__thumb' })
+    );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -106,7 +80,16 @@ function changeLanguage(code) {
 /* -------------------------------------------------------------------------- */
 
 function byTitle(a, b) {
-    return a.title.localeCompare(b.title, getLang(), { sensitivity: 'base' });
+    return a.title.localeCompare(b.title, 'ru', { sensitivity: 'base' });
+}
+
+function toneForTitle(title) {
+    const text = title || '';
+    let hash = 0;
+    for (let i = 0; i < text.length; i += 1) {
+        hash = (hash * 31 + text.charCodeAt(i)) | 0;
+    }
+    return Math.abs(hash) % 5;
 }
 
 function initialOf(text) {
@@ -230,19 +213,11 @@ function panelEmpty(iconName, title, text) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Sidebar                                                                    */
+/* Topbar & navigation                                                        */
 /* -------------------------------------------------------------------------- */
 
-function openSidebar() {
-    document.body.classList.add('sidebar-open');
-}
-
-function closeSidebar() {
-    document.body.classList.remove('sidebar-open');
-}
-
 function updateActiveNav(name) {
-    document.querySelectorAll('.nav__link').forEach((link) => {
+    document.querySelectorAll('.nav-link').forEach((link) => {
         const active = link.dataset.nav === name;
         link.classList.toggle('is-active', active);
         if (active) link.setAttribute('aria-current', 'page');
@@ -255,78 +230,59 @@ function renderShell() {
     if (!user) return;
     document.body.classList.remove('is-auth');
 
-    const navLink = (key, iconName, label) => h('a', {
-        class: 'nav__link',
-        href: `#/${key}`,
-        dataset: { nav: key },
-        onclick: closeSidebar
-    }, icon(iconName, 20), h('span', {}, label));
+    const navItems = [
+        ['recipes', 'book', 'nav.recipes'],
+        ['tags', 'tag', 'nav.tags'],
+        ['ingredients', 'leaf', 'nav.ingredients']
+    ];
 
-    const sidebar = h('aside', { class: 'sidebar', id: 'sidebar' },
-        h('div', { class: 'sidebar__top' },
-            h('a', { class: 'brand', href: '#/recipes', onclick: closeSidebar },
-                icon('logo'),
-                h('span', { class: 'brand__text' },
-                    h('span', { class: 'brand__name' }, t('app.name')),
-                    h('span', { class: 'brand__tag' }, t('app.tagline'))
-                )
-            ),
-            h('button', {
-                type: 'button',
-                class: 'icon-btn sidebar__close',
-                'aria-label': t('nav.closeMenu'),
-                onclick: closeSidebar
-            }, icon('x', 22))
-        ),
-        h('nav', { class: 'nav', 'aria-label': t('nav.primary') },
-            navLink('recipes', 'book', t('nav.recipes')),
-            navLink('tags', 'tag', t('nav.tags')),
-            navLink('ingredients', 'leaf', t('nav.ingredients'))
-        ),
-        h('div', { class: 'sidebar__spacer' }),
-        h('div', { class: 'sidebar__prefs' },
-            buildLangSwitch('lang-switch--sidebar'),
-            buildThemeButton({ withLabel: true, className: 'pref-btn' })
-        ),
-        h('div', { class: 'sidebar__user' },
-            h('div', { class: 'avatar', 'aria-hidden': 'true' }, initialOf(user.username)),
-            h('div', { class: 'sidebar__user-meta' },
-                h('span', { class: 'sidebar__user-name', title: user.username }, user.username),
-                h('span', { class: 'sidebar__user-sub' }, t('nav.signedIn'))
-            ),
-            h('button', {
-                type: 'button',
-                class: 'icon-btn sidebar__logout',
-                title: t('auth.logout'),
-                'aria-label': t('auth.logout'),
-                onclick: handleLogout
-            }, icon('logout', 18))
+    const navLink = (key, iconName, label, variant) => h('a', {
+        class: `nav-link ${variant}`,
+        href: `#/${key}`,
+        dataset: { nav: key }
+    }, icon(iconName, variant === 'bottom-nav__link' ? 22 : 18), h('span', {}, label));
+
+    const brand = h('a', { class: 'brand', href: '#/recipes' },
+        icon('logo'),
+        h('span', { class: 'brand__text' },
+            h('span', { class: 'brand__name' }, t('app.name')),
+            h('span', { class: 'brand__tag' }, t('app.tagline'))
         )
     );
 
-    const backdrop = h('div', { class: 'sidebar-backdrop', onclick: closeSidebar });
-    const topbar = h('header', { class: 'mobile-topbar' },
-        h('button', {
-            type: 'button',
-            class: 'icon-btn',
-            'aria-label': t('nav.menu'),
-            onclick: openSidebar
-        }, icon('menu', 22)),
-        h('a', { class: 'brand brand--compact', href: '#/recipes', onclick: closeSidebar },
-            icon('logo'),
-            h('span', { class: 'brand__name' }, t('app.name'))
-        ),
-        buildThemeButton()
+    const topbar = h('div', { class: 'topbar-wrap' },
+        h('header', { class: 'topbar' },
+            brand,
+            h('nav', { class: 'topnav', 'aria-label': t('nav.primary') },
+                ...navItems.map(([key, iconName, labelKey]) => navLink(key, iconName, t(labelKey), 'topnav__link'))
+            ),
+            h('div', { class: 'topbar__actions' },
+                buildThemeSwitch(),
+                h('div', { class: 'user-chip', title: user.username },
+                    h('span', { class: 'avatar', 'aria-hidden': 'true' }, initialOf(user.username)),
+                    h('span', { class: 'user-chip__name' }, user.username)
+                ),
+                h('button', {
+                    type: 'button',
+                    class: 'icon-btn topbar__logout',
+                    title: t('auth.logout'),
+                    'aria-label': t('auth.logout'),
+                    onclick: handleLogout
+                }, icon('logout', 18))
+            )
+        )
     );
 
     const view = h('main', { class: 'view', id: 'view', tabindex: '-1' });
-    appEl.replaceChildren(h('div', { class: 'shell' }, backdrop, sidebar, h('div', { class: 'main-wrap' }, topbar, view)));
-    closeSidebar();
+    const bottomNav = h('nav', { class: 'bottom-nav', 'aria-label': t('nav.primary') },
+        ...navItems.map(([key, iconName, labelKey]) => navLink(key, iconName, t(labelKey), 'bottom-nav__link'))
+    );
+
+    appEl.replaceChildren(h('div', { class: 'shell' }, topbar, view, bottomNav));
     updateThemeControls();
 }
 
 async function handleLogout() {
-    closeSidebar();
     try {
         await api.auth.logout();
     } catch {
@@ -349,37 +305,8 @@ function showAuth(mode = 'login', prefill = {}) {
     state.authMode = mode;
     state.viewSeq += 1;
     closeModal();
-    closeSidebar();
     document.body.classList.add('is-auth');
     document.title = `${t(mode === 'login' ? 'auth.login.title' : 'auth.register.title')} — ${t('app.name')}`;
-
-    const feature = (iconName, title, text) => h('li', { class: 'auth__feature' },
-        h('span', { class: 'auth__feature-icon' }, icon(iconName, 20)),
-        h('div', {},
-            h('p', { class: 'auth__feature-title' }, title),
-            h('p', { class: 'auth__feature-text' }, text)
-        )
-    );
-
-    const hero = h('section', { class: 'auth__hero' },
-        h('div', { class: 'auth__brand' },
-            icon('logo'),
-            h('div', { class: 'brand__text' },
-                h('span', { class: 'brand__name' }, t('app.name')),
-                h('span', { class: 'brand__tag' }, t('app.tagline'))
-            )
-        ),
-        h('div', { class: 'auth__hero-body' },
-            h('p', { class: 'auth__eyebrow' }, t('auth.heroTitle')),
-            h('p', { class: 'auth__lead' }, t('auth.heroText')),
-            h('ul', { class: 'auth__features' },
-                feature('book', t('auth.feature1Title'), t('auth.feature1Text')),
-                feature('search', t('auth.feature2Title'), t('auth.feature2Text')),
-                feature('check-circle', t('auth.feature3Title'), t('auth.feature3Text'))
-            )
-        ),
-        h('p', { class: 'auth__hero-foot' }, `© ${new Date().getFullYear()} ${t('app.name')}`)
-    );
 
     let usernameInput = null;
     let passwordInput = null;
@@ -651,14 +578,15 @@ function showAuth(mode = 'login', prefill = {}) {
         });
     }
 
+    const brand = h('a', { class: 'auth__brand', href: '#/recipes' },
+        icon('logo'),
+        h('div', { class: 'brand__text' },
+            h('span', { class: 'brand__name' }, t('app.name')),
+            h('span', { class: 'brand__tag' }, t('app.tagline'))
+        )
+    );
+
     const card = h('div', { class: 'auth-card' },
-        h('div', { class: 'auth-card__mobile-brand' },
-            icon('logo'),
-            h('div', { class: 'brand__text' },
-                h('span', { class: 'brand__name' }, t('app.name')),
-                h('span', { class: 'brand__tag' }, t('app.tagline'))
-            )
-        ),
         h('div', { class: 'auth-card__heading' },
             h('h1', { class: 'auth-card__title' }, t(mode === 'login' ? 'auth.login.title' : 'auth.register.title')),
             h('p', { class: 'auth-card__subtitle' }, t(mode === 'login' ? 'auth.login.subtitle' : 'auth.register.subtitle'))
@@ -667,15 +595,19 @@ function showAuth(mode = 'login', prefill = {}) {
         formEl
     );
 
-    const pane = h('section', { class: 'auth__pane' },
-        h('div', { class: 'auth__prefs' },
-            buildLangSwitch(),
-            buildThemeButton()
-        ),
-        card
+    appEl.replaceChildren(
+        h('div', { class: 'auth' },
+            h('span', { class: 'auth__orb auth__orb--1', 'aria-hidden': 'true' }),
+            h('span', { class: 'auth__orb auth__orb--2', 'aria-hidden': 'true' }),
+            h('span', { class: 'auth__orb auth__orb--3', 'aria-hidden': 'true' }),
+            h('div', { class: 'auth__prefs' }, buildThemeSwitch('theme-switch--auth')),
+            h('div', { class: 'auth__inner' },
+                brand,
+                card,
+                h('p', { class: 'auth__foot' }, t('auth.foot', { year: new Date().getFullYear() }))
+            )
+        )
     );
-
-    appEl.replaceChildren(h('div', { class: 'auth' }, hero, pane));
     updateThemeControls();
     requestAnimationFrame(() => {
         if (usernameInput && document.contains(usernameInput)) usernameInput.focus();
@@ -689,7 +621,6 @@ function showAuth(mode = 'login', prefill = {}) {
 function enterApp() {
     recipeTagsCache.clear();
     document.body.classList.remove('is-auth');
-    closeSidebar();
     if (!/^#\//.test(location.hash)) {
         history.replaceState(null, '', '#/recipes');
     }
@@ -715,7 +646,6 @@ function onUnauthorized() {
     state.viewSeq += 1;
     recipeTagsCache.clear();
     closeModal();
-    closeSidebar();
     history.replaceState(null, '', '#/recipes');
     showAuth('login');
     toast(t('error.sessionExpired'), 'error');
@@ -728,7 +658,6 @@ window.addEventListener('hashchange', () => {
 
 async function route() {
     if (!state.user) return;
-    closeSidebar();
     closeModal();
     const seq = ++state.viewSeq;
     const routeInfo = parseRoute();
@@ -899,7 +828,11 @@ async function renderRecipesView(view, seq) {
             return;
         }
         const fragment = document.createDocumentFragment();
-        list.forEach((recipe) => fragment.append(buildRecipeCard(recipe)));
+        list.forEach((recipe, index) => {
+            const card = buildRecipeCard(recipe);
+            card.style.setProperty('--i', String(index));
+            fragment.append(card);
+        });
         grid.append(fragment);
     }
 
@@ -946,17 +879,22 @@ async function renderRecipesView(view, seq) {
             href: `#/recipes/${encodeURIComponent(recipe.id)}`,
             'aria-label': t('recipes.open', { title: recipe.title })
         },
-            h('span', { class: 'recipe-card__watermark', 'aria-hidden': 'true' }, initialOf(recipe.title)),
-            h('div', { class: 'recipe-card__tags' },
-                tags.map((tag) => h('span', { class: 'chip chip--small' }, tag.title))
+            h('div', { class: `recipe-card__cover tone-${toneForTitle(recipe.title)}` },
+                h('span', { class: 'recipe-card__monogram', 'aria-hidden': 'true' }, initialOf(recipe.title)),
+                h('span', { class: 'recipe-card__glow', 'aria-hidden': 'true' })
             ),
-            h('h2', { class: 'recipe-card__title' }, recipe.title),
-            h('div', { class: 'recipe-card__footer' },
-                h('span', { class: 'recipe-card__date' },
-                    icon('clock', 15),
-                    h('span', {}, t('recipes.updated', { date: formatDate(recipe.updatedAt) }))
+            h('div', { class: 'recipe-card__body' },
+                h('div', { class: 'recipe-card__tags' },
+                    tags.map((tag) => h('span', { class: 'chip chip--small' }, tag.title))
                 ),
-                h('span', { class: 'recipe-card__arrow' }, icon('chevron-right', 18))
+                h('h2', { class: 'recipe-card__title' }, recipe.title),
+                h('div', { class: 'recipe-card__footer' },
+                    h('span', { class: 'recipe-card__date' },
+                        icon('clock', 14),
+                        h('span', {}, t('recipes.updated', { date: formatDate(recipe.updatedAt) }))
+                    ),
+                    h('span', { class: 'recipe-card__arrow' }, icon('arrow-right', 17))
+                )
             )
         );
         const deleteBtn = h('button', {
@@ -1133,7 +1071,6 @@ async function renderRecipeDetailView(view, seq, id) {
     let recipeIngredients = [...ingredients].sort((a, b) => byTitle(a.ingredient, b.ingredient));
     let recipeSteps = [...steps].sort((a, b) => a.orderNumber - b.orderNumber);
 
-    const ingredientDone = new Set();
     const stepDone = new Set();
 
     let editingTitle = false;
@@ -1643,7 +1580,6 @@ async function renderRecipeDetailView(view, seq, id) {
         try {
             await api.recipeIngredients.remove(current.id, item.id);
             recipeIngredients = recipeIngredients.filter((entry) => entry.id !== item.id);
-            ingredientDone.delete(item.id);
             if (ingredientEditId === item.id) ingredientEditId = null;
             renderIngredientList();
             refreshIngredientOptions();
@@ -1659,15 +1595,7 @@ async function renderRecipeDetailView(view, seq, id) {
         }
 
         const title = item.ingredient.title;
-        const done = ingredientDone.has(item.id);
-        const checkbox = h('input', {
-            type: 'checkbox',
-            class: 'check',
-            checked: done,
-            'aria-label': t('detail.ingredientDoneAria', { title })
-        });
-        const row = h('div', { class: `ingredient-row${done ? ' is-done' : ''}` },
-            checkbox,
+        return h('div', { class: 'ingredient-row' },
             h('span', { class: 'ingredient-row__name' }, title),
             h('span', { class: 'ingredient-row__qty' }, formatQuantity(item.amount, item.measurementUnit)),
             h('div', { class: 'row-actions' },
@@ -1690,12 +1618,6 @@ async function renderRecipeDetailView(view, seq, id) {
                 }, icon('trash', 16))
             )
         );
-        checkbox.addEventListener('change', () => {
-            if (checkbox.checked) ingredientDone.add(item.id);
-            else ingredientDone.delete(item.id);
-            row.classList.toggle('is-done', checkbox.checked);
-        });
-        return row;
     }
 
     function renderIngredientList() {
@@ -2240,11 +2162,7 @@ async function renderCatalogView(view, seq, kind) {
                 icon(kind === 'tags' ? 'tag' : 'leaf', 21)
             ),
             h('div', { class: 'catalog-card__body' },
-                h('h2', { class: 'catalog-card__title' }, item.title),
-                h('p', { class: 'catalog-card__meta' },
-                    icon('clock', 14),
-                    h('span', {}, t('common.updatedOn', { date: formatDate(item.updatedAt) }))
-                )
+                h('h2', { class: 'catalog-card__title' }, item.title)
             ),
             h('div', { class: 'catalog-card__actions' },
                 h('button', {
@@ -2293,7 +2211,11 @@ async function renderCatalogView(view, seq, kind) {
             return;
         }
         const fragment = document.createDocumentFragment();
-        filtered.forEach((item) => fragment.append(buildCatalogCard(item)));
+        filtered.forEach((item, index) => {
+            const card = buildCatalogCard(item);
+            card.style.setProperty('--i', String(index));
+            fragment.append(card);
+        });
         grid.append(fragment);
     }
 

@@ -51,6 +51,7 @@ const ICONS = {
     pencil: '<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
     'arrow-left': '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    'arrow-right': '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
     'chevron-left': '<path d="m15 18-6-6 6-6"/>',
     'chevron-right': '<path d="m9 18 6-6-6-6"/>',
     'chevron-up': '<path d="m18 15-6-6-6 6"/>',
@@ -76,10 +77,9 @@ const ICONS = {
 };
 
 const LOGO_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-    <rect width="64" height="64" rx="16" fill="#24382d"/>
-    <path d="M14 30h36a2 2 0 0 1 2 2c0 11-8 19-20 19S12 43 12 32a2 2 0 0 1 2-2Z" fill="#f6efe3"/>
-    <path d="M8 43h48" stroke="#c4532d" stroke-width="5" stroke-linecap="round"/>
-    <path d="M24 22c0-4 4-4 4-8M32 22c0-4 4-4 4-8M40 22c0-4 4-4 4-8" stroke="#f6efe3" stroke-width="4" stroke-linecap="round" fill="none"/>
+    <path d="M14 31h36a2 2 0 0 1 2 2c0 11-8 19-20 19S12 44 12 33a2 2 0 0 1 2-2Z" fill="#ffffff"/>
+    <path d="M9 44h46" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+    <path d="M24 23c0-4 4-4 4-8M32 23c0-4 4-4 4-8M40 23c0-4 4-4 4-8" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.9"/>
 </svg>`;
 
 export function icon(name, size = 18, className = '') {
