@@ -5,14 +5,15 @@ import io.dlrwee.kochbuch.recipetag.dto.RecipeTagResponse;
 import io.dlrwee.kochbuch.recipetag.dto.UpdateRecipeTagRequest;
 import io.dlrwee.kochbuch.recipetag.entity.RecipeTag;
 import io.dlrwee.kochbuch.recipetag.mapper.RecipeTagMapper;
+import io.dlrwee.kochbuch.user.entity.User;
 import org.springframework.stereotype.Component;
 
 @Component
 public class RecipeTagMapperImpl implements RecipeTagMapper {
 
     @Override
-    public RecipeTag toEntity(CreateRecipeTagRequest request) {
-        return new RecipeTag(request.title());
+    public RecipeTag toEntity(CreateRecipeTagRequest request, User owner) {
+        return new RecipeTag(request.title(), owner);
     }
 
     @Override
