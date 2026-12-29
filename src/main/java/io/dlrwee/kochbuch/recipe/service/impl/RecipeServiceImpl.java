@@ -10,6 +10,7 @@ import io.dlrwee.kochbuch.recipe.exception.TooManyTagsException;
 import io.dlrwee.kochbuch.recipe.mapper.RecipeMapper;
 import io.dlrwee.kochbuch.recipe.repository.RecipeRepository;
 import io.dlrwee.kochbuch.recipe.service.RecipeService;
+import io.dlrwee.kochbuch.recipeingredient.repository.RecipeIngredientRepository;
 import io.dlrwee.kochbuch.recipetag.dto.RecipeTagResponse;
 import io.dlrwee.kochbuch.recipetag.entity.RecipeTag;
 import io.dlrwee.kochbuch.recipetag.exception.RecipeTagNotFoundException;
@@ -37,6 +38,8 @@ public class RecipeServiceImpl implements RecipeService {
 
     private final RecipeTagRepository tagRepository;
     private final RecipeTagMapper tagMapper;
+
+    private final RecipeIngredientRepository recipeIngredientRepository;
 
     @Override
     @Transactional
@@ -84,6 +87,8 @@ public class RecipeServiceImpl implements RecipeService {
         if (!repository.existsById(id)) {
             throw new RecipeNotFoundException(id);
         }
+
+        recipeIngredientRepository.deleteByRecipeId(id);
 
         repository.deleteById(id);
     }
