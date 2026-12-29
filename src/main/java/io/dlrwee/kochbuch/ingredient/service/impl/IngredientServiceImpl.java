@@ -5,10 +5,12 @@ import io.dlrwee.kochbuch.ingredient.dto.IngredientResponse;
 import io.dlrwee.kochbuch.ingredient.dto.UpdateIngredientRequest;
 import io.dlrwee.kochbuch.ingredient.entity.Ingredient;
 import io.dlrwee.kochbuch.ingredient.exception.IngredientAlreadyExistsException;
+import io.dlrwee.kochbuch.ingredient.exception.IngredientInUseException;
 import io.dlrwee.kochbuch.ingredient.exception.IngredientNotFoundException;
 import io.dlrwee.kochbuch.ingredient.mapper.IngredientMapper;
 import io.dlrwee.kochbuch.ingredient.repository.IngredientRepository;
 import io.dlrwee.kochbuch.ingredient.service.IngredientService;
+import io.dlrwee.kochbuch.recipeingredient.repository.RecipeIngredientRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,6 +25,8 @@ public class IngredientServiceImpl implements IngredientService {
 
     private final IngredientRepository repository;
     private final IngredientMapper mapper;
+
+    private final RecipeIngredientRepository recipeIngredientRepository;
 
     @Override
     @Transactional
@@ -69,6 +73,10 @@ public class IngredientServiceImpl implements IngredientService {
     public void deleteIngredient(UUID id) {
         if (!repository.existsById(id)) {
             throw new IngredientNotFoundException(id);
+        }
+
+        if (recipeIngredientRepository.existsByIngredientId(id)) {
+            throw new IngredientInUseException(id);
         }
 
         repository.deleteById(id);

@@ -18,4 +18,6 @@ public interface RecipeIngredientRepository extends JpaRepository<RecipeIngredie
     Optional<RecipeIngredient> findByRecipeIdAndId(UUID recipeId, UUID id);
 
     boolean existsByRecipeIdAndIngredientId(UUID recipeId, UUID ingredientId);
+
+    boolean existsByIngredientId(UUID ingredientId);
 }
