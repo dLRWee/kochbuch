@@ -13,6 +13,7 @@ import io.dlrwee.kochbuch.recipestep.exception.RecipeStepNotFoundException;
 import io.dlrwee.kochbuch.recipestep.mapper.RecipeStepMapper;
 import io.dlrwee.kochbuch.recipestep.repository.RecipeStepRepository;
 import io.dlrwee.kochbuch.recipestep.service.RecipeStepService;
+import io.dlrwee.kochbuch.security.CurrentUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -34,11 +35,12 @@ public class RecipeStepServiceImpl implements RecipeStepService {
     private final RecipeStepMapper mapper;
 
     private final RecipeRepository recipeRepository;
+    private final CurrentUserService currentUserService;
 
     @Override
     @Transactional
     public RecipeStepResponse createRecipeStep(UUID recipeId, CreateRecipeStepRequest request) {
-        Recipe recipe = findRecipe(recipeId);
+        Recipe recipe = findRecipe(recipeId, currentUserService.getCurrentUserId());
         int nextOrderNumber = repository.findTopByRecipeIdOrderByOrderNumberDesc(recipeId)
                 .map(RecipeStep::getOrderNumber)
                 .orElse(0) + 1;
@@ -51,7 +53,7 @@ public class RecipeStepServiceImpl implements RecipeStepService {
     @Override
     @Transactional(readOnly = true)
     public List<RecipeStepResponse> getAllRecipeSteps(UUID recipeId, Sort sort) {
-        ensureRecipeExists(recipeId);
+        ensureRecipeExists(recipeId, currentUserService.getCurrentUserId());
 
         return repository.findAllByRecipeId(recipeId, sort).stream()
                 .map(mapper::toResponse)
@@ -61,7 +63,7 @@ public class RecipeStepServiceImpl implements RecipeStepService {
     @Override
     @Transactional(readOnly = true)
     public RecipeStepResponse getRecipeStep(UUID recipeId, UUID id) {
-        ensureRecipeExists(recipeId);
+        ensureRecipeExists(recipeId, currentUserService.getCurrentUserId());
 
         return repository.findByRecipeIdAndId(recipeId, id)
                 .map(mapper::toResponse)
@@ -71,7 +73,7 @@ public class RecipeStepServiceImpl implements RecipeStepService {
     @Override
     @Transactional
     public RecipeStepResponse updateRecipeStep(UUID recipeId, UUID id, UpdateRecipeStepRequest request) {
-        ensureRecipeExists(recipeId);
+        ensureRecipeExists(recipeId, currentUserService.getCurrentUserId());
 
         RecipeStep recipeStep = repository.findByRecipeIdAndId(recipeId, id)
                 .orElseThrow(() -> new RecipeStepNotFoundException(recipeId, id));
@@ -84,7 +86,7 @@ public class RecipeStepServiceImpl implements RecipeStepService {
     @Override
     @Transactional
     public void reorderRecipeSteps(UUID recipeId, ReorderRecipeStepsRequest request) {
-        ensureRecipeExists(recipeId);
+        ensureRecipeExists(recipeId, currentUserService.getCurrentUserId());
 
         List<UUID> stepIds = request.stepIds();
         Set<UUID> uniqueStepIds = new HashSet<>(stepIds);
@@ -114,7 +116,7 @@ public class RecipeStepServiceImpl implements RecipeStepService {
     @Override
     @Transactional
     public void deleteRecipeStep(UUID recipeId, UUID id) {
-        ensureRecipeExists(recipeId);
+        ensureRecipeExists(recipeId, currentUserService.getCurrentUserId());
 
         RecipeStep recipeStep = repository.findByRecipeIdAndId(recipeId, id)
                 .orElseThrow(() -> new RecipeStepNotFoundException(recipeId, id));
@@ -122,12 +124,13 @@ public class RecipeStepServiceImpl implements RecipeStepService {
         repository.delete(recipeStep);
     }
 
-    private Recipe findRecipe(UUID id) {
-        return recipeRepository.findById(id).orElseThrow(() -> new RecipeNotFoundException(id));
+    private Recipe findRecipe(UUID id, UUID ownerId) {
+        return recipeRepository.findByIdAndOwnerId(id, ownerId)
+                .orElseThrow(() -> new RecipeNotFoundException(id));
     }
 
-    private void ensureRecipeExists(UUID id) {
-        if (!recipeRepository.existsById(id)) {
+    private void ensureRecipeExists(UUID id, UUID ownerId) {
+        if (!recipeRepository.existsByIdAndOwnerId(id, ownerId)) {
             throw new RecipeNotFoundException(id);
         }
     }

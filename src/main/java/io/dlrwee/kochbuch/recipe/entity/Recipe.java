@@ -1,6 +1,7 @@
 package io.dlrwee.kochbuch.recipe.entity;
 
 import io.dlrwee.kochbuch.recipetag.entity.RecipeTag;
+import io.dlrwee.kochbuch.user.entity.User;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
@@ -17,7 +18,10 @@ import java.util.UUID;
 @Entity
 @Table(
         name = "recipes",
-        uniqueConstraints = @UniqueConstraint(name = "uk_recipes_title", columnNames = "title")
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_recipes_owner_id_title",
+                columnNames = {"owner_id", "title"}
+        )
 )
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -30,6 +34,10 @@ public class Recipe {
     @GeneratedValue(strategy = GenerationType.UUID)
     @EqualsAndHashCode.Include
     private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "owner_id", nullable = false)
+    private User owner;
 
     @Column(nullable = false, length = TITLE_MAX_LENGTH)
     private String title;
@@ -54,8 +62,9 @@ public class Recipe {
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    public Recipe(String title) {
+    public Recipe(String title, User owner) {
         this.title = title;
+        this.owner = owner;
     }
 
     public void rename(String title) {

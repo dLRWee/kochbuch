@@ -15,6 +15,7 @@ import io.dlrwee.kochbuch.recipeingredient.exception.RecipeIngredientNotFoundExc
 import io.dlrwee.kochbuch.recipeingredient.mapper.RecipeIngredientMapper;
 import io.dlrwee.kochbuch.recipeingredient.repository.RecipeIngredientRepository;
 import io.dlrwee.kochbuch.recipeingredient.service.RecipeIngredientService;
+import io.dlrwee.kochbuch.security.CurrentUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -32,12 +33,14 @@ public class RecipeIngredientServiceImpl implements RecipeIngredientService {
 
     private final RecipeRepository recipeRepository;
     private final IngredientRepository ingredientRepository;
+    private final CurrentUserService currentUserService;
 
     @Override
     @Transactional
     public RecipeIngredientResponse createRecipeIngredient(UUID recipeId, CreateRecipeIngredientRequest request) {
-        Recipe recipe = findRecipe(recipeId);
-        Ingredient ingredient = findIngredient(request.ingredientId());
+        UUID ownerId = currentUserService.getCurrentUserId();
+        Recipe recipe = findRecipe(recipeId, ownerId);
+        Ingredient ingredient = findIngredient(request.ingredientId(), ownerId);
 
         if (repository.existsByRecipeIdAndIngredientId(recipeId, request.ingredientId())) {
             throw new RecipeIngredientAlreadyExistsException(recipeId, request.ingredientId());
@@ -51,9 +54,7 @@ public class RecipeIngredientServiceImpl implements RecipeIngredientService {
     @Override
     @Transactional(readOnly = true)
     public List<RecipeIngredientResponse> getAllRecipeIngredients(UUID recipeId, Sort sort) {
-        if (!recipeRepository.existsById(recipeId)) {
-            throw new RecipeNotFoundException(recipeId);
-        }
+        ensureRecipeExists(recipeId, currentUserService.getCurrentUserId());
 
         return repository.findAllByRecipeId(recipeId, sort).stream()
                 .map(mapper::toResponse)
@@ -63,9 +64,7 @@ public class RecipeIngredientServiceImpl implements RecipeIngredientService {
     @Override
     @Transactional(readOnly = true)
     public RecipeIngredientResponse getRecipeIngredient(UUID recipeId, UUID id) {
-        if (!recipeRepository.existsById(recipeId)) {
-            throw new RecipeNotFoundException(recipeId);
-        }
+        ensureRecipeExists(recipeId, currentUserService.getCurrentUserId());
 
         return repository.findByRecipeIdAndId(recipeId, id)
                 .map(mapper::toResponse)
@@ -79,9 +78,7 @@ public class RecipeIngredientServiceImpl implements RecipeIngredientService {
             UUID id,
             UpdateRecipeIngredientRequest request
     ) {
-        if (!recipeRepository.existsById(recipeId)) {
-            throw new RecipeNotFoundException(recipeId);
-        }
+        ensureRecipeExists(recipeId, currentUserService.getCurrentUserId());
 
         RecipeIngredient recipeIngredient = repository.findByRecipeIdAndId(recipeId, id)
                 .orElseThrow(() -> new RecipeIngredientNotFoundException(recipeId, id));
@@ -93,9 +90,7 @@ public class RecipeIngredientServiceImpl implements RecipeIngredientService {
     @Override
     @Transactional
     public void deleteRecipeIngredient(UUID recipeId, UUID id) {
-        if (!recipeRepository.existsById(recipeId)) {
-            throw new RecipeNotFoundException(recipeId);
-        }
+        ensureRecipeExists(recipeId, currentUserService.getCurrentUserId());
 
         RecipeIngredient recipeIngredient = repository.findByRecipeIdAndId(recipeId, id)
                 .orElseThrow(() -> new RecipeIngredientNotFoundException(recipeId, id));
@@ -103,11 +98,19 @@ public class RecipeIngredientServiceImpl implements RecipeIngredientService {
         repository.delete(recipeIngredient);
     }
 
-    private Recipe findRecipe(UUID id) {
-        return recipeRepository.findById(id).orElseThrow(() -> new RecipeNotFoundException(id));
+    private Recipe findRecipe(UUID id, UUID ownerId) {
+        return recipeRepository.findByIdAndOwnerId(id, ownerId)
+                .orElseThrow(() -> new RecipeNotFoundException(id));
     }
 
-    private Ingredient findIngredient(UUID id) {
-        return ingredientRepository.findById(id).orElseThrow(() -> new IngredientNotFoundException(id));
+    private Ingredient findIngredient(UUID id, UUID ownerId) {
+        return ingredientRepository.findByIdAndOwnerId(id, ownerId)
+                .orElseThrow(() -> new IngredientNotFoundException(id));
+    }
+
+    private void ensureRecipeExists(UUID id, UUID ownerId) {
+        if (!recipeRepository.existsByIdAndOwnerId(id, ownerId)) {
+            throw new RecipeNotFoundException(id);
+        }
     }
 }

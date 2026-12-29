@@ -17,6 +17,7 @@ import io.dlrwee.kochbuch.recipetag.entity.RecipeTag;
 import io.dlrwee.kochbuch.recipetag.exception.RecipeTagNotFoundException;
 import io.dlrwee.kochbuch.recipetag.mapper.RecipeTagMapper;
 import io.dlrwee.kochbuch.recipetag.repository.RecipeTagRepository;
+import io.dlrwee.kochbuch.security.CurrentUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -42,15 +43,17 @@ public class RecipeServiceImpl implements RecipeService {
 
     private final RecipeIngredientRepository recipeIngredientRepository;
     private final RecipeStepRepository recipeStepRepository;
+    private final CurrentUserService currentUserService;
 
     @Override
     @Transactional
     public RecipeResponse createRecipe(CreateRecipeRequest request) {
-        if (repository.existsByTitle(request.title())) {
+        UUID ownerId = currentUserService.getCurrentUserId();
+        if (repository.existsByTitleAndOwnerId(request.title(), ownerId)) {
             throw new RecipeAlreadyExistsException(request.title());
         }
 
-        Recipe created = mapper.toEntity(request);
+        Recipe created = mapper.toEntity(request, currentUserService.getCurrentUserReference());
         Recipe saved = repository.saveAndFlush(created);
         return mapper.toResponse(saved);
     }
@@ -58,13 +61,15 @@ public class RecipeServiceImpl implements RecipeService {
     @Override
     @Transactional(readOnly = true)
     public Page<RecipeResponse> getAllRecipes(Pageable pageable) {
-        return repository.findAll(pageable).map(mapper::toResponse);
+        UUID ownerId = currentUserService.getCurrentUserId();
+        return repository.findAllByOwnerId(ownerId, pageable).map(mapper::toResponse);
     }
 
     @Override
     @Transactional(readOnly = true)
     public RecipeResponse getRecipe(UUID id) {
-        return repository.findById(id)
+        UUID ownerId = currentUserService.getCurrentUserId();
+        return repository.findByIdAndOwnerId(id, ownerId)
                 .map(mapper::toResponse)
                 .orElseThrow(() -> new RecipeNotFoundException(id));
     }
@@ -72,9 +77,10 @@ public class RecipeServiceImpl implements RecipeService {
     @Override
     @Transactional
     public RecipeResponse updateRecipe(UUID id, UpdateRecipeRequest request) {
-        Recipe recipe = findRecipe(id);
+        UUID ownerId = currentUserService.getCurrentUserId();
+        Recipe recipe = findRecipe(id, ownerId);
 
-        if (repository.existsByTitleAndIdNot(request.title(), id)) {
+        if (repository.existsByTitleAndOwnerIdAndIdNot(request.title(), ownerId, id)) {
             throw new RecipeAlreadyExistsException(request.title());
         }
 
@@ -86,20 +92,20 @@ public class RecipeServiceImpl implements RecipeService {
     @Override
     @Transactional
     public void deleteRecipe(UUID id) {
-        if (!repository.existsById(id)) {
-            throw new RecipeNotFoundException(id);
-        }
+        UUID ownerId = currentUserService.getCurrentUserId();
+        Recipe recipe = findRecipe(id, ownerId);
 
         recipeIngredientRepository.deleteByRecipeId(id);
         recipeStepRepository.deleteByRecipeId(id);
 
-        repository.deleteById(id);
+        repository.delete(recipe);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<RecipeTagResponse> getAllTagsOfRecipe(UUID recipeId) {
-        Recipe recipe = findRecipe(recipeId);
+        UUID ownerId = currentUserService.getCurrentUserId();
+        Recipe recipe = findRecipe(recipeId, ownerId);
         return recipe.getTags().stream()
                 .sorted(Comparator.comparing(RecipeTag::getTitle))
                 .map(tagMapper::toResponse)
@@ -109,11 +115,11 @@ public class RecipeServiceImpl implements RecipeService {
     @Override
     @Transactional
     public void addTagToRecipe(UUID recipeId, UUID tagId) {
-        Recipe recipe = findRecipe(recipeId);
-        RecipeTag tag = findTag(tagId);
+        UUID ownerId = currentUserService.getCurrentUserId();
+        Recipe recipe = findRecipe(recipeId, ownerId);
+        RecipeTag tag = findTag(tagId, ownerId);
         Set<RecipeTag> tags = recipe.getTags();
 
-        // if the recipe doesn't have already this tag, only then we try to add it
         if (!tags.contains(tag)) {
             if (tags.size() >= MAX_TAGS_FOR_RECIPE) {
                 throw new TooManyTagsException(recipeId, MAX_TAGS_FOR_RECIPE);
@@ -126,16 +132,19 @@ public class RecipeServiceImpl implements RecipeService {
     @Override
     @Transactional
     public void removeTagFromRecipe(UUID recipeId, UUID tagId) {
-        Recipe recipe = findRecipe(recipeId);
-        RecipeTag tag = findTag(tagId);
+        UUID ownerId = currentUserService.getCurrentUserId();
+        Recipe recipe = findRecipe(recipeId, ownerId);
+        RecipeTag tag = findTag(tagId, ownerId);
         recipe.removeTag(tag);
     }
 
-    private Recipe findRecipe(UUID id) {
-        return repository.findById(id).orElseThrow(() -> new RecipeNotFoundException(id));
+    private Recipe findRecipe(UUID id, UUID ownerId) {
+        return repository.findByIdAndOwnerId(id, ownerId)
+                .orElseThrow(() -> new RecipeNotFoundException(id));
     }
 
-    private RecipeTag findTag(UUID id) {
-        return tagRepository.findById(id).orElseThrow(() -> new RecipeTagNotFoundException(id));
+    private RecipeTag findTag(UUID id, UUID ownerId) {
+        return tagRepository.findByIdAndOwnerId(id, ownerId)
+                .orElseThrow(() -> new RecipeTagNotFoundException(id));
     }
 }

@@ -5,14 +5,15 @@ import io.dlrwee.kochbuch.recipe.dto.RecipeResponse;
 import io.dlrwee.kochbuch.recipe.dto.UpdateRecipeRequest;
 import io.dlrwee.kochbuch.recipe.entity.Recipe;
 import io.dlrwee.kochbuch.recipe.mapper.RecipeMapper;
+import io.dlrwee.kochbuch.user.entity.User;
 import org.springframework.stereotype.Component;
 
 @Component
 public class RecipeMapperImpl implements RecipeMapper {
 
     @Override
-    public Recipe toEntity(CreateRecipeRequest request) {
-        return new Recipe(request.title());
+    public Recipe toEntity(CreateRecipeRequest request, User owner) {
+        return new Recipe(request.title(), owner);
     }
 
     @Override
