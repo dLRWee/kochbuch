@@ -23,6 +23,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    image: kochbuch-app:latest
     container_name: kochbuch-app
     depends_on:
       postgres:
@@ -31,8 +32,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-kochbuch}
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms64m -Xmx256m}
     ports:
-      - "8080:8080"
+      - "${APP_PORT:-8080}:8080"
     restart: unless-stopped
 
 volumes:
