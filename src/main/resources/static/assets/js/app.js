@@ -1071,12 +1071,14 @@ async function renderRecipeDetailView(view, seq, id) {
     let recipeIngredients = [...ingredients].sort((a, b) => byTitle(a.ingredient, b.ingredient));
     let recipeSteps = [...steps].sort((a, b) => a.orderNumber - b.orderNumber);
 
+    const ingredientDone = new Set();
     const stepDone = new Set();
 
     let editingTitle = false;
     let ingredientEditId = null;
     let stepEditId = null;
     let reorderBusy = false;
+    let dragState = null;
 
     let titleSection;
     let ingredientsListEl;
@@ -1580,6 +1582,7 @@ async function renderRecipeDetailView(view, seq, id) {
         try {
             await api.recipeIngredients.remove(current.id, item.id);
             recipeIngredients = recipeIngredients.filter((entry) => entry.id !== item.id);
+            ingredientDone.delete(item.id);
             if (ingredientEditId === item.id) ingredientEditId = null;
             renderIngredientList();
             refreshIngredientOptions();
@@ -1595,7 +1598,15 @@ async function renderRecipeDetailView(view, seq, id) {
         }
 
         const title = item.ingredient.title;
-        return h('div', { class: 'ingredient-row' },
+        const done = ingredientDone.has(item.id);
+        const checkbox = h('input', {
+            type: 'checkbox',
+            class: 'check',
+            checked: done,
+            'aria-label': t('detail.ingredientDoneAria', { title })
+        });
+        const row = h('div', { class: `ingredient-row${done ? ' is-done' : ''}` },
+            checkbox,
             h('span', { class: 'ingredient-row__name' }, title),
             h('span', { class: 'ingredient-row__qty' }, formatQuantity(item.amount, item.measurementUnit)),
             h('div', { class: 'row-actions' },
@@ -1618,6 +1629,12 @@ async function renderRecipeDetailView(view, seq, id) {
                 }, icon('trash', 16))
             )
         );
+        checkbox.addEventListener('change', () => {
+            if (checkbox.checked) ingredientDone.add(item.id);
+            else ingredientDone.delete(item.id);
+            row.classList.toggle('is-done', checkbox.checked);
+        });
+        return row;
     }
 
     function renderIngredientList() {
@@ -1875,6 +1892,112 @@ async function renderRecipeDetailView(view, seq, id) {
         }
     }
 
+    function cleanupStepDrag() {
+        window.removeEventListener('pointermove', onStepDragMove);
+        window.removeEventListener('pointerup', onStepDragEnd);
+        window.removeEventListener('pointercancel', onStepDragCancel);
+        document.body.classList.remove('is-step-dragging');
+        if (stepsListEl) stepsListEl.classList.remove('is-sorting');
+        if (dragState?.row) dragState.row.classList.remove('is-dragging');
+    }
+
+    function updateStepNumbersFromDom() {
+        [...stepsListEl.querySelectorAll('.step[data-step-id]')].forEach((row, index) => {
+            const num = row.querySelector('.step__num');
+            if (num) num.textContent = String(index + 1);
+        });
+    }
+
+    function onStepDragMove(event) {
+        if (!dragState || event.pointerId !== dragState.pointerId) return;
+        event.preventDefault();
+        const y = event.clientY;
+        const rows = [...stepsListEl.querySelectorAll('.step[data-step-id]')]
+            .filter((row) => row !== dragState.row);
+        let insertBeforeRow = null;
+        for (const row of rows) {
+            const rect = row.getBoundingClientRect();
+            if (y < rect.top + rect.height / 2) {
+                insertBeforeRow = row;
+                break;
+            }
+        }
+        if (insertBeforeRow) {
+            if (dragState.row.nextElementSibling !== insertBeforeRow
+                && dragState.row !== insertBeforeRow) {
+                stepsListEl.insertBefore(dragState.row, insertBeforeRow);
+            }
+        } else if (stepsListEl.lastElementChild !== dragState.row) {
+            stepsListEl.appendChild(dragState.row);
+        }
+
+        const currentIds = [...stepsListEl.querySelectorAll('.step[data-step-id]')]
+            .map((row) => row.dataset.stepId);
+        if (currentIds.join(',') !== dragState.startIds.join(',')) {
+            dragState.moved = true;
+            updateStepNumbersFromDom();
+        }
+    }
+
+    async function applyStepOrder(orderIds, previousSteps) {
+        const byId = new Map(previousSteps.map((step) => [step.id, step]));
+        recipeSteps = orderIds
+            .map((stepId, index) => ({ ...byId.get(stepId), orderNumber: index + 1 }))
+            .filter(Boolean);
+        renderStepsList();
+        reorderBusy = true;
+        try {
+            await api.steps.reorder(current.id, recipeSteps.map((step) => step.id));
+        } catch (error) {
+            recipeSteps = previousSteps;
+            renderStepsList();
+            toast(error?.message || t('error.generic'), 'error');
+        } finally {
+            reorderBusy = false;
+        }
+    }
+
+    function onStepDragEnd(event) {
+        if (!dragState || event.pointerId !== dragState.pointerId) return;
+        const state = dragState;
+        const orderIds = [...stepsListEl.querySelectorAll('.step[data-step-id]')]
+            .map((row) => row.dataset.stepId);
+        cleanupStepDrag();
+        dragState = null;
+        if (!state.moved || orderIds.join(',') === state.startIds.join(',')) {
+            renderStepsList();
+            return;
+        }
+        applyStepOrder(orderIds, state.startOrder);
+    }
+
+    function onStepDragCancel(event) {
+        if (!dragState || event.pointerId !== dragState.pointerId) return;
+        cleanupStepDrag();
+        dragState = null;
+        renderStepsList();
+    }
+
+    function startStepDrag(event, step, row) {
+        if (dragState || reorderBusy || stepEditId || recipeSteps.length < 2) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        dragState = {
+            pointerId: event.pointerId,
+            row,
+            stepId: step.id,
+            startIds: recipeSteps.map((item) => item.id),
+            startOrder: [...recipeSteps],
+            moved: false
+        };
+        row.classList.add('is-dragging');
+        stepsListEl.classList.add('is-sorting');
+        document.body.classList.add('is-step-dragging');
+        window.addEventListener('pointermove', onStepDragMove, { passive: false });
+        window.addEventListener('pointerup', onStepDragEnd);
+        window.addEventListener('pointercancel', onStepDragCancel);
+    }
+
     function buildStepRow(step, index) {
         if (stepEditId === step.id) {
             return createStepEditForm(step, index);
@@ -1887,8 +2010,18 @@ async function renderRecipeDetailView(view, seq, id) {
             checked: done,
             'aria-label': t('detail.stepDoneAria', { n: index + 1 })
         });
+        const dragHandle = h('button', {
+            type: 'button',
+            class: 'step__drag',
+            title: t('detail.dragHint'),
+            'aria-label': t('detail.dragAria', { n: index + 1 })
+        }, icon('grip', 18));
 
-        const row = h('div', { class: `step${done ? ' is-done' : ''}` },
+        const row = h('div', {
+            class: `step${done ? ' is-done' : ''}`,
+            dataset: { stepId: step.id }
+        },
+            dragHandle,
             checkbox,
             h('span', { class: 'step__num' }, String(index + 1)),
             h('p', { class: 'step__text' }, step.description),
@@ -1929,6 +2062,7 @@ async function renderRecipeDetailView(view, seq, id) {
             )
         );
 
+        dragHandle.addEventListener('pointerdown', (event) => startStepDrag(event, step, row));
         checkbox.addEventListener('change', () => {
             if (checkbox.checked) stepDone.add(step.id);
             else stepDone.delete(step.id);
@@ -1939,6 +2073,10 @@ async function renderRecipeDetailView(view, seq, id) {
     }
 
     function renderStepsList() {
+        if (dragState) {
+            cleanupStepDrag();
+            dragState = null;
+        }
         stepsCountEl.textContent = tn('count.steps', recipeSteps.length);
         stepsListEl.replaceChildren();
         updateProgress();
